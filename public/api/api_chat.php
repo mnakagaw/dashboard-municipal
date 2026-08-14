@@ -2,24 +2,41 @@
 header("Content-Type: application/json");
 
 $data = json_decode(file_get_contents("php://input"), true);
-$prompt = $data["prompt"];
+$prompt = is_array($data) ? ($data["prompt"] ?? "") : "";
+$openaiKey = getenv("OPENAI_API_KEY") ?: "";
 
-$OPENAI_KEY = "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";  // ← APIキーをここに入れる
+if ($openaiKey === "") {
+    http_response_code(503);
+    echo json_encode(["error" => "OPENAI_API_KEY is not configured on the server."]);
+    exit;
+}
+
+if (!is_string($prompt) || trim($prompt) === "") {
+    http_response_code(400);
+    echo json_encode(["error" => "A non-empty prompt is required."]);
+    exit;
+}
 
 $ch = curl_init("https://api.openai.com/v1/chat/completions");
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     "Content-Type: application/json",
-    "Authorization: Bearer " . $OPENAI_KEY
+    "Authorization: Bearer " . $openaiKey,
 ]);
 curl_setopt($ch, CURLOPT_POST, 1);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
     "model" => "gpt-4o-mini",
     "messages" => [
-        ["role" => "user", "content" => $prompt]
-    ]
+        ["role" => "user", "content" => $prompt],
+    ],
 ]));
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
 $response = curl_exec($ch);
+if ($response === false) {
+    http_response_code(502);
+    echo json_encode(["error" => "The OpenAI request failed."]);
+} else {
+    echo $response;
+}
+curl_close($ch);
 
-echo $response;

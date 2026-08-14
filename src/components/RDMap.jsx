@@ -11,9 +11,15 @@
  */
 
 import React, { useEffect, useState } from "react";
-import { MapContainer, TileLayer, GeoJSON } from "react-leaflet";
+import L from "leaflet";
+import { MapContainer, TileLayer, GeoJSON, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { provinceListIncludes, sameProvinceName } from "../utils/dataHelpers";
+import {
+  normalizeRegionSelection,
+  provincesForRegions,
+  regionForProvince,
+  sameProvinceName,
+} from "../utils/dataHelpers";
 
 function buildDataUrl(fileName) {
   return `${import.meta.env.BASE_URL}data/${fileName}`;
@@ -27,7 +33,69 @@ async function loadJson(fileName) {
   return response.json();
 }
 
-export function RDMap({ selectedAdm2, selectedProvince, selectedRegion, onSelectMunicipio }) {
+function MapViewport({
+  geojson,
+  regionsIndex,
+  selectedAdm2,
+  selectedProvince,
+  selectedRegions,
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!geojson?.features?.length || !regionsIndex.length) return;
+
+    let locationProvince = selectedProvince;
+    if (selectedAdm2) {
+      locationProvince = geojson.features.find(
+        (feature) => feature.properties.adm2_code === selectedAdm2
+      )?.properties.provincia;
+    }
+
+    const locationRegion = locationProvince
+      ? regionForProvince(regionsIndex, locationProvince)
+      : null;
+    const viewportRegionIds = locationRegion
+      ? [locationRegion.id]
+      : normalizeRegionSelection(selectedRegions);
+    const viewportProvinces = provincesForRegions(regionsIndex, viewportRegionIds);
+    const showCountry =
+      !viewportRegionIds.length || viewportRegionIds.includes("nacional");
+    const viewportFeatures = showCountry
+      ? geojson.features
+      : geojson.features.filter((feature) =>
+          viewportProvinces.some((province) =>
+            sameProvinceName(province, feature.properties.provincia)
+          )
+        );
+
+    if (!viewportFeatures.length) return;
+
+    const bounds = L.geoJSON({
+      type: "FeatureCollection",
+      features: viewportFeatures,
+    }).getBounds();
+
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, {
+        padding: [24, 24],
+        maxZoom: 8.5,
+        animate: true,
+      });
+    }
+  }, [
+    geojson,
+    map,
+    regionsIndex,
+    selectedAdm2,
+    selectedProvince,
+    selectedRegions,
+  ]);
+
+  return null;
+}
+
+export function RDMap({ selectedAdm2, selectedProvince, selectedRegions = [], onSelectMunicipio }) {
   const [geojson, setGeojson] = useState(null);
 
   useEffect(() => {
@@ -59,14 +127,14 @@ export function RDMap({ selectedAdm2, selectedProvince, selectedRegion, onSelect
       isSelected = adm2 === selectedAdm2;
     } else if (selectedProvince) {
       isSelected = sameProvinceName(prov, selectedProvince);
-    } else if (selectedRegion) {
-      if (selectedRegion === "nacional") {
+    } else if (selectedRegions.length) {
+      if (selectedRegions.includes("nacional")) {
         isSelected = true;
       } else {
-        const regObj = regionsIndex.find(r => r.id === selectedRegion);
-        if (regObj) {
-          isSelected = provinceListIncludes(regObj.provincias, prov);
-        }
+        const selectedProvinces = provincesForRegions(regionsIndex, selectedRegions);
+        isSelected = selectedProvinces.some((province) =>
+          sameProvinceName(province, prov)
+        );
       }
     }
 
@@ -109,8 +177,20 @@ export function RDMap({ selectedAdm2, selectedProvince, selectedRegion, onSelect
           attribution="&copy; OSM"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <MapViewport
+          geojson={geojson}
+          regionsIndex={regionsIndex}
+          selectedAdm2={selectedAdm2}
+          selectedProvince={selectedProvince}
+          selectedRegions={selectedRegions}
+        />
         {geojson && (
-          <GeoJSON key={selectedAdm2 || selectedProvince || selectedRegion || 'all'} data={geojson} style={styleFeature} onEachFeature={onEachFeature} />
+          <GeoJSON
+            key={selectedAdm2 || selectedProvince || selectedRegions.join("|") || "all"}
+            data={geojson}
+            style={styleFeature}
+            onEachFeature={onEachFeature}
+          />
         )}
       </MapContainer>
     </div>

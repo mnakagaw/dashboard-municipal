@@ -19,14 +19,14 @@
 
 import React from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "./ui/card";
-import { Select } from "./ui/select";
+import { MultiSelect, Select } from "./ui/select";
 import { RDMap } from "./RDMap";
 import { PrintMapSVG } from "./PrintMapSVG";
 import { BasicIndicators } from "./charts";
 
 export default function TopSelectionAndMap({
-  selectedRegion,
-  setSelectedRegion,
+  selectedRegions,
+  setSelectedRegions,
   selectedProvince,
   setSelectedProvince,
   selectionKey,
@@ -65,15 +65,16 @@ export default function TopSelectionAndMap({
                 <div className="text-[11px] text-slate-600 md:text-xs">
                   Región (Ley 345-22)
                 </div>
-                <Select
-                  value={selectedRegion}
-                  onChange={(val) => {
-                    setSelectedRegion(val);
+                <MultiSelect
+                  value={selectedRegions}
+                  onChange={(values) => {
+                    setSelectedRegions(values);
                     setSelectedProvince(null);
                     setSelectionKey(null);
                   }}
                   options={regionOptions}
-                  placeholder="Seleccione una región"
+                  placeholder="Seleccione una o más regiones"
+                  exclusiveValues={["nacional"]}
                 />
               </div>
 
@@ -93,7 +94,7 @@ export default function TopSelectionAndMap({
                       setSelectionKey(null);
                     }
                   }}
-                  disabled={!selectedRegion}
+                  disabled={!selectedRegions.length}
                   options={provinciaOptions}
                   placeholder="Seleccione una provincia"
                 />
@@ -139,14 +140,14 @@ export default function TopSelectionAndMap({
             <RDMap
               selectedAdm2={selectedAdm2}
               selectedProvince={isProvinceSelection ? selectedProvinceScope : null}
-              selectedRegion={isRegionSelection ? selectedRegionScope : null}
+              selectedRegions={selectedRegionScope}
               onSelectMunicipio={handleMapSelect}
             />
             {/* Static SVG map for print mode (hidden on screen) */}
             <PrintMapSVG
               selectedAdm2={selectedAdm2}
               selectedProvince={isProvinceSelection ? selectedProvinceScope : null}
-              selectedRegion={isRegionSelection ? selectedRegionScope : null}
+              selectedRegions={isRegionSelection ? selectedRegionScope : []}
             />
             <p className="mt-2 text-[10px] text-slate-400 md:text-xs">
               Fuente: División político-administrativa y cartografía oficial.

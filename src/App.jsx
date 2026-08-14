@@ -54,8 +54,8 @@ function DashboardContent() {
   const ctx = useDashboard();
 
   const {
-    selectedRegion,
-    setSelectedRegion,
+    selectedRegions,
+    setSelectedRegions,
     selectedProvince,
     setSelectedProvince,
     selectionKey,
@@ -146,8 +146,8 @@ function DashboardContent() {
         className="w-full mx-auto flex flex-col gap-4 md:gap-5 px-2 sm:px-4 py-4 md:py-6 md:max-w-6xl"
       >
         <TopSelectionAndMap
-          selectedRegion={selectedRegion}
-          setSelectedRegion={setSelectedRegion}
+          selectedRegions={selectedRegions}
+          setSelectedRegions={setSelectedRegions}
           selectedProvince={selectedProvince}
           setSelectedProvince={setSelectedProvince}
           selectionKey={selectionKey}
@@ -196,6 +196,7 @@ function DashboardContent() {
           selectedMunicipio={selectedMunicipio}
           isProvinceSelection={isProvinceSelection}
           isRegionSelection={isRegionSelection}
+          selectedRegionScope={selectedRegionScope}
           educacionNivel={educacionNivel}
           regionsIndexData={regionsIndexData}
           educacionData={educacionData}

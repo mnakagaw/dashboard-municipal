@@ -7,6 +7,9 @@ import {
     normalizeName,
     sameProvinceName,
     provinceListIncludes,
+    normalizeRegionSelection,
+    regionForProvince,
+    provincesForRegions,
     buildLongMap,
     buildProvinceMap,
     buildCondicionVidaParsed,
@@ -55,6 +58,34 @@ describe("province name normalization", () => {
 
     it("checks province lists without accents", () => {
         expect(provinceListIncludes(["María Trinidad Sánchez"], "Maria Trinidad Sanchez")).toBe(true);
+    });
+});
+
+describe("region selection helpers", () => {
+    const regions = [
+        { id: "norte", name: "Norte", provincias: ["Santiago", "Puerto Plata"] },
+        { id: "sur", name: "Sur", provincias: ["Barahona"] },
+    ];
+
+    it("normalizes a single region and removes duplicates", () => {
+        expect(normalizeRegionSelection("norte")).toEqual(["norte"]);
+        expect(normalizeRegionSelection(["norte", "sur", "norte"])).toEqual(["norte", "sur"]);
+    });
+
+    it("keeps the national option exclusive", () => {
+        expect(normalizeRegionSelection(["norte", "nacional"])).toEqual(["nacional"]);
+    });
+
+    it("finds a region using accent-insensitive province matching", () => {
+        expect(regionForProvince(regions, "Puerto Plata")?.id).toBe("norte");
+    });
+
+    it("returns the union of provinces for multiple regions", () => {
+        expect(provincesForRegions(regions, ["norte", "sur"])).toEqual([
+            "Santiago",
+            "Puerto Plata",
+            "Barahona",
+        ]);
     });
 });
 
