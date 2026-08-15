@@ -16,7 +16,11 @@ import {
   mergeEducationInfrastructure,
   mergeEducationLevel,
 } from "../utils/educationEfficiencyOverrides";
-import { sameProvinceName } from "../utils/dataHelpers";
+import {
+  normalizeRegionSelection,
+  provincesForRegions,
+  sameProvinceName,
+} from "../utils/dataHelpers";
 
 /* ============================================================
    3 色テーマ（Educación のオレンジ系 UI に合わせた配色）
@@ -182,6 +186,7 @@ export default function EducacionDashboard({
   selectedMunicipio,
   isProvinceSelection,
   isRegionSelection,
+  selectedRegionScope,
   educacionNivel,
   regionsIndexData,
   educacionData,
@@ -198,16 +203,15 @@ export default function EducacionDashboard({
   --------------------------- */
   const oferta = (() => {
     // National selection
-    if (isRegionSelection && (selectedMunicipio?.region === "Nacional" || selectedMunicipio?.region?.toLowerCase() === "nacional")) {
+    const selectedRegionIds = normalizeRegionSelection(selectedRegionScope);
+    if (isRegionSelection && selectedRegionIds.includes("nacional")) {
       return nationalEducOferta;
     }
 
     // Region selection
-    if (isRegionSelection && selectedMunicipio?.region && regionsIndexData) {
-      const regionName = selectedMunicipio.region;
-      const reg = regionsIndexData.find((r) => r.name === regionName);
-      if (reg && reg.provincias) {
-        const provs = reg.provincias;
+    if (isRegionSelection && selectedRegionIds.length && regionsIndexData) {
+      const provs = provincesForRegions(regionsIndexData, selectedRegionIds);
+      if (provs.length) {
         const relevantOfertas = provs
           .map((p) => educacionOfertaMunicipalProvinciaData.find((o) => sameProvinceName(o.provincia, p)))
           .filter(Boolean);
@@ -482,7 +486,7 @@ export default function EducacionDashboard({
         <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-200 print-card">
           <h3 className="font-semibold text-orange-700 mb-2">
             {isRegionSelection
-              ? `Oferta Educativa – Región ${selectedMunicipio?.region}`
+              ? `Oferta Educativa – ${selectedMunicipio?.municipio}`
               : isProvinceSelection
                 ? `Oferta Educativa – Provincia ${selectedMunicipio?.provincia || muni.provincia}`
                 : `Oferta Educativa – Municipio ${muni.municipio}`}

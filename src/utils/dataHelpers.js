@@ -39,6 +39,32 @@ export function provinceListIncludes(list, province) {
     return (list || []).some((item) => normalizeName(item) === target);
 }
 
+export function normalizeRegionSelection(value) {
+    const values = Array.isArray(value) ? value : value ? [value] : [];
+    const uniqueValues = [...new Set(values.filter(Boolean))];
+    return uniqueValues.includes("nacional") ? ["nacional"] : uniqueValues;
+}
+
+export function regionForProvince(regions, province) {
+    return (regions || []).find((region) =>
+        provinceListIncludes(region.provincias, province)
+    ) || null;
+}
+
+export function provincesForRegions(regions, selectedRegions) {
+    const regionIds = normalizeRegionSelection(selectedRegions);
+    if (regionIds.includes("nacional")) {
+        return [...new Set((regions || []).flatMap((region) => region.provincias || []))];
+    }
+
+    const selectedIds = new Set(regionIds);
+    return [...new Set(
+        (regions || [])
+            .filter((region) => selectedIds.has(region.id))
+            .flatMap((region) => region.provincias || [])
+    )];
+}
+
 // ---------------------------------------------------------------------------
 // buildLongMap - Construye un Map agrupado por adm2_code normalizado
 // ---------------------------------------------------------------------------

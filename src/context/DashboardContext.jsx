@@ -23,11 +23,11 @@ export const useDashboard = () => {
 };
 
 export function DashboardProvider({ children }) {
-    const [selectedRegion, setSelectedRegion] = useState(null);
+    const [selectedRegions, setSelectedRegions] = useState([]);
     const [selectedProvince, setSelectedProvince] = useState(null);
     const [selectionKey, setSelectionKey] = useState(null);
 
-    const data = useMunicipioData(selectedRegion, selectedProvince, selectionKey);
+    const data = useMunicipioData(selectedRegions, selectedProvince, selectionKey);
 
     const {
         municipiosIndex,
@@ -36,9 +36,9 @@ export function DashboardProvider({ children }) {
 
     // Auto-select first region/province/municipio on load
     useEffect(() => {
-        if (!selectedRegion && regionsIndexData.length) {
+        if (!selectedRegions.length && regionsIndexData.length) {
             const firstReg = regionsIndexData[0];
-            setSelectedRegion(firstReg.id);
+            setSelectedRegions([firstReg.id]);
 
             const firstProv = firstReg.provincias[0];
             setSelectedProvince(firstProv);
@@ -46,16 +46,15 @@ export function DashboardProvider({ children }) {
             const firstMuni = municipiosIndex.find(m => sameProvinceName(m.provincia, firstProv));
             if (firstMuni) setSelectionKey(firstMuni.adm2_code);
         }
-    }, [regionsIndexData, municipiosIndex, selectedRegion]);
+    }, [regionsIndexData, municipiosIndex, selectedRegions.length]);
 
     const handleMapSelect = (adm2) => {
-        const muni = municipiosIndex.find(m => m.adm2_code === adm2)
-                   || municipiosIndexData.find(m => m.adm2_code === adm2);
+        const muni = municipiosIndex.find(m => m.adm2_code === adm2);
         if (muni) {
             const prov = muni.provincia;
             setSelectedProvince(prov);
             const reg = regionsIndexData.find(r => provinceListIncludes(r.provincias, prov));
-            if (reg) setSelectedRegion(reg.id);
+            if (reg) setSelectedRegions([reg.id]);
         }
         setSelectionKey(adm2);
     };
@@ -106,8 +105,8 @@ export function DashboardProvider({ children }) {
 
     const value = {
         // Selection state
-        selectedRegion,
-        setSelectedRegion,
+        selectedRegions,
+        setSelectedRegions,
         selectedProvince,
         setSelectedProvince,
         selectionKey,

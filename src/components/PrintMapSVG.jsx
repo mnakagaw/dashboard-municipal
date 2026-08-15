@@ -11,7 +11,7 @@
  */
 
 import React, { useEffect, useState, useMemo } from "react";
-import { provinceListIncludes, sameProvinceName } from "../utils/dataHelpers";
+import { provincesForRegions, sameProvinceName } from "../utils/dataHelpers";
 
 function buildDataUrl(fileName) {
     return `${import.meta.env.BASE_URL}data/${fileName}`;
@@ -41,7 +41,7 @@ function projectLonLat(lon, lat) {
 export function PrintMapSVG({
     selectedAdm2,
     selectedProvince,
-    selectedRegion,
+    selectedRegions = [],
 }) {
     const [geojson, setGeojson] = useState(null);
     const [regionsIndex, setRegionsIndex] = useState([]);
@@ -111,14 +111,14 @@ export function PrintMapSVG({
                 isSelected = adm2 === selectedAdm2;
             } else if (selectedProvince) {
                 isSelected = sameProvinceName(prov, selectedProvince);
-            } else if (selectedRegion) {
-                if (selectedRegion === "nacional") {
+            } else if (selectedRegions.length) {
+                if (selectedRegions.includes("nacional")) {
                     isSelected = true;
                 } else {
-                    const regObj = regionsIndex.find((r) => r.id === selectedRegion);
-                    if (regObj) {
-                        isSelected = provinceListIncludes(regObj.provincias, prov);
-                    }
+                    const selectedProvinces = provincesForRegions(regionsIndex, selectedRegions);
+                    isSelected = selectedProvinces.some((province) =>
+                        sameProvinceName(province, prov)
+                    );
                 }
             }
 
@@ -146,7 +146,7 @@ export function PrintMapSVG({
         });
 
         return { paths, svgWidth, svgHeight };
-    }, [geojson, regionsIndex, selectedAdm2, selectedProvince, selectedRegion]);
+    }, [geojson, regionsIndex, selectedAdm2, selectedProvince, selectedRegions]);
 
     if (!svgData) return null;
 

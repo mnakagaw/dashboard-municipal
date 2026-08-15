@@ -13,7 +13,7 @@
  * └─────────────────┘     └──────────────────┘     └───────────────────┘
  *
  * Parámetros:
- * @param {string} regionId - ID de la región seleccionada
+ * @param {string|string[]} regionId - ID o IDs de las regiones seleccionadas
  * @param {string} provinceName - Nombre de la provincia seleccionada
  * @param {string} adm2Code - Código ADM2 o "prov:NombreProvincia"
  *
@@ -29,6 +29,8 @@ import {
   normalizeName,
   sameProvinceName,
   provinceListIncludes,
+  normalizeRegionSelection,
+  provincesForRegions,
   buildLongMap,
   buildProvinceMap,
   buildCondicionVidaParsed,
@@ -108,11 +110,35 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
   const effectiveAdm2 = adm2Code === "__all__" ? null : adm2Code;
   const effectiveProvince = provinceName === "__all__" ? null : provinceName;
 
-  const isRegionSelection = useMemo(() => !!regionId && !effectiveProvince && !effectiveAdm2, [regionId, effectiveProvince, effectiveAdm2]);
+  const selectedRegionScope = useMemo(
+    () => normalizeRegionSelection(regionId),
+    [regionId]
+  );
+  const isNationalRegionSelection = selectedRegionScope.includes("nacional");
+  const selectedRegionProvinces = useMemo(
+    () => provincesForRegions(regionsIndexData, selectedRegionScope),
+    [regionsIndexData, selectedRegionScope]
+  );
+  const selectedRegionRecords = useMemo(() => {
+    const selectedIds = new Set(selectedRegionScope);
+    return regionsIndexData.filter((region) => selectedIds.has(region.id));
+  }, [regionsIndexData, selectedRegionScope]);
+  const selectedRegionTitle = isNationalRegionSelection
+    ? "República Dominicana"
+    : selectedRegionRecords.length === 1
+      ? `Región ${selectedRegionRecords[0].name}`
+      : `${selectedRegionRecords.length} regiones seleccionadas`;
+  const selectedRegionNames = selectedRegionRecords
+    .map((region) => region.name)
+    .join(", ");
+
+  const isRegionSelection = useMemo(
+    () => selectedRegionScope.length > 0 && !effectiveProvince && !effectiveAdm2,
+    [selectedRegionScope, effectiveProvince, effectiveAdm2]
+  );
   const isProvinceSelection = useMemo(() => !!effectiveProvince && !effectiveAdm2, [effectiveProvince, effectiveAdm2]);
   const selectedAdm2 = effectiveAdm2;
 
-  const selectedRegionScope = regionId;
   const selectedProvinceScope = effectiveProvince;
   const selectedAdm2Norm = normalizeAdm2(selectedAdm2);
 
@@ -128,8 +154,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
         region: municipiosIndex.find((m) => sameProvinceName(m.provincia, selectedProvinceScope))?.region || "",
       };
     }
-    if (isRegionSelection && selectedRegionScope) {
-      if (selectedRegionScope === "nacional") {
+    if (isRegionSelection && selectedRegionScope.length) {
+      if (isNationalRegionSelection) {
         return {
           adm2_code: null,
           municipio: "República Dominicana",
@@ -137,16 +163,25 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
           region: "Nacional",
         };
       }
-      const reg = regionsIndexData.find((r) => r.id === selectedRegionScope);
       return {
         adm2_code: null,
-        municipio: `Región ${reg?.name || selectedRegionScope}`,
+        municipio: selectedRegionTitle,
         provincia: null,
-        region: reg?.name || selectedRegionScope,
+        region: selectedRegionNames,
       };
     }
     return null;
-  }, [municipiosIndex, selectedAdm2, isProvinceSelection, selectedProvinceScope, isRegionSelection, selectedRegionScope, regionsIndexData]);
+  }, [
+    municipiosIndex,
+    selectedAdm2,
+    isProvinceSelection,
+    selectedProvinceScope,
+    isRegionSelection,
+    selectedRegionScope,
+    isNationalRegionSelection,
+    selectedRegionTitle,
+    selectedRegionNames,
+  ]);
 
   // ---------------------------------------------------------------------------
   // Mapas de datos agrupados
@@ -244,8 +279,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       };
     }
 
-    if (isRegionSelection && selectedRegionScope) {
-      if (selectedRegionScope === "nacional" && nationalBasic) {
+    if (isRegionSelection && selectedRegionScope.length) {
+      if (isNationalRegionSelection && nationalBasic) {
         return {
           adm2_code: null,
           municipio: "República Dominicana",
@@ -257,10 +292,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
           poblacion_mujeres: nationalBasic.poblacion_mujeres,
         };
       }
-      const reg = regionsIndexData.find((r) => r.id === selectedRegionScope);
-      const provincesInRegion = reg?.provincias || [];
       const rows = indicadoresBasicosData.filter((r) =>
-        provinceListIncludes(provincesInRegion, r.provincia)
+        provinceListIncludes(selectedRegionProvinces, r.provincia)
       );
       if (!rows.length) return null;
 
@@ -268,9 +301,9 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
 
       return {
         adm2_code: null,
-        municipio: `Región ${reg?.name || selectedRegionScope}`,
+        municipio: selectedRegionTitle,
         provincia: null,
-        region: reg?.name || selectedRegionScope,
+        region: selectedRegionNames,
         poblacion_total: sum("poblacion_total"),
         poblacion_2010: sum("poblacion_2010"),
         poblacion_hombres: sum("poblacion_hombres"),
@@ -285,9 +318,12 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
     selectedProvinceScope,
     isRegionSelection,
     selectedRegionScope,
+    isNationalRegionSelection,
+    selectedRegionProvinces,
+    selectedRegionTitle,
+    selectedRegionNames,
     indicadoresBasicosData,
     indicadoresMap,
-    regionsIndexData,
   ]);
 
   // ---------------------------------------------------------------------------
@@ -301,11 +337,9 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       const rows = economiaEmpleoProvinciaMap.get(selectedProvinceKey) || [];
       return rows[0] || null;
     }
-    if (isRegionSelection && selectedRegionScope) {
-      if (selectedRegionScope === "nacional") return nationalEcon;
-      const reg = regionsIndexData.find((r) => r.id === selectedRegionScope);
-      const provinces = reg?.provincias || [];
-      const allRows = provinces.flatMap(p => economiaEmpleoProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      if (isNationalRegionSelection) return nationalEcon;
+      const allRows = selectedRegionProvinces.flatMap(p => economiaEmpleoProvinciaMap.get(normalizeName(p)) || []);
 
       if (!allRows.length) return null;
 
@@ -364,7 +398,19 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       };
     }
     return null;
-  }, [econMap, selectedAdm2, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, economiaEmpleoProvinciaMap, regionsIndexData]);
+  }, [
+    econMap,
+    selectedAdm2,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    isNationalRegionSelection,
+    selectedRegionProvinces,
+    economiaEmpleoProvinciaMap,
+    nationalEcon,
+  ]);
 
   const pyramid = useMemo(() => {
     if (selectedAdm2) {
@@ -379,10 +425,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       const rows = pyramidsProvinciaMap.get(selectedProvinceKey) || [];
       return rows[0]?.age_groups || [];
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find((r) => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => pyramidsProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => pyramidsProvinciaMap.get(normalizeName(p)) || []);
 
       if (!allRows.length) return [];
 
@@ -400,7 +444,17 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       return Object.values(ageGroupMap);
     }
     return [];
-  }, [pyramidMap, pyramidsProvinciaMap, selectedAdm2, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, regionsIndexData]);
+  }, [
+    pyramidMap,
+    pyramidsProvinciaMap,
+    selectedAdm2,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+  ]);
 
   // Pirámide 2010
   const selectedAdm22010 = useMemo(() => {
@@ -416,10 +470,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
     if (isProvinceSelection && selectedProvinceScope) {
       return pyramid2010ProvinciaMap.get(selectedProvinceKey) || [];
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find((r) => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => pyramid2010ProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => pyramid2010ProvinciaMap.get(normalizeName(p)) || []);
 
       if (!allRows.length) return [];
 
@@ -434,7 +486,17 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       return Object.values(ageGroupMap);
     }
     return [];
-  }, [selectedAdm22010, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, pyramid2010Map, pyramid2010ProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm22010,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    pyramid2010Map,
+    pyramid2010ProvinciaMap,
+  ]);
 
 
   // ---------------------------------------------------------------------------
@@ -460,14 +522,22 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       const rows = hogaresResumenProvinciaMap.get(selectedProvinceKey) || [];
       return rows[0] || null;
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find(r => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => hogaresResumenProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => hogaresResumenProvinciaMap.get(normalizeName(p)) || []);
       return householdsAggregation(allRows);
     }
     return null;
-  }, [selectedAdm2Norm, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, hogaresResumenMap, hogaresResumenProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm2Norm,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    hogaresResumenMap,
+    hogaresResumenProvinciaMap,
+  ]);
 
   const hogaresTamanoRecords = useMemo(() => {
     if (selectedAdm2Norm) {
@@ -476,10 +546,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
     if (isProvinceSelection && selectedProvinceScope) {
       return hogaresTamanoProvinciaMap.get(selectedProvinceKey) || [];
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find(r => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => hogaresTamanoProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => hogaresTamanoProvinciaMap.get(normalizeName(p)) || []);
 
       const sizeMap = {};
       allRows.forEach(r => {
@@ -492,7 +560,17 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       return Object.values(sizeMap);
     }
     return [];
-  }, [selectedAdm2Norm, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, hogaresTamanoMap, hogaresTamanoProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm2Norm,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    hogaresTamanoMap,
+    hogaresTamanoProvinciaMap,
+  ]);
 
   const poblacionUrbanaRural = useMemo(() => {
     if (selectedAdm2Norm) {
@@ -503,10 +581,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       const rows = poblacionUrbanaRuralProvinciaMap.get(selectedProvinceKey) || [];
       return rows[0] || null;
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find(r => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => poblacionUrbanaRuralProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => poblacionUrbanaRuralProvinciaMap.get(normalizeName(p)) || []);
       if (!allRows.length) return null;
       return {
         poblacion_total: allRows.reduce((a, r) => a + (r.poblacion_total || 0), 0),
@@ -515,7 +591,17 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       };
     }
     return null;
-  }, [selectedAdm2Norm, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, poblacionUrbanaRuralMap, poblacionUrbanaRuralProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm2Norm,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    poblacionUrbanaRuralMap,
+    poblacionUrbanaRuralProvinciaMap,
+  ]);
 
   const educacionRecords = useMemo(() => {
     if (selectedAdm2Norm) {
@@ -524,13 +610,21 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
     if (isProvinceSelection && selectedProvinceScope) {
       return educacionProvinciaMap.get(selectedProvinceKey) || [];
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find(r => r.id === selectedRegionScope)?.provincias || []);
-      return provinces.flatMap(p => educacionProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      return selectedRegionProvinces.flatMap(p => educacionProvinciaMap.get(normalizeName(p)) || []);
     }
     return [];
-  }, [selectedAdm2Norm, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, educacionMap, educacionProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm2Norm,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    educacionMap,
+    educacionProvinciaMap,
+  ]);
 
   const educacionNivel = useMemo(() => {
     if (selectedAdm2Norm) {
@@ -539,10 +633,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
     if (isProvinceSelection && selectedProvinceScope) {
       return educacionNivelProvinciaMap.get(selectedProvinceKey) || [];
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find(r => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => educacionNivelProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => educacionNivelProvinciaMap.get(normalizeName(p)) || []);
 
       const nivelMap = {};
       allRows.forEach(r => {
@@ -556,7 +648,17 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       return Object.values(nivelMap);
     }
     return [];
-  }, [selectedAdm2Norm, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, educacionNivelMap, educacionNivelProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm2Norm,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    educacionNivelMap,
+    educacionNivelProvinciaMap,
+  ]);
 
   // ---------------------------------------------------------------------------
   // Mapa de TIC (datos sin procesar, el componente convierte a %)
@@ -584,10 +686,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       const rows = ticProvinciaMap.get(selectedProvinceKey) || [];
       return mergeTicPersonal(rows[0] || null, ticPersonalOverride);
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find((r) => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.flatMap(p => ticProvinciaMap.get(normalizeName(p)) || []);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.flatMap(p => ticProvinciaMap.get(normalizeName(p)) || []);
 
       if (!allRows.length) return null;
 
@@ -604,7 +704,18 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       };
     }
     return null;
-  }, [selectedAdm2Norm, selectedMunicipio, isProvinceSelection, selectedProvinceScope, selectedProvinceKey, isRegionSelection, selectedRegionScope, ticMap, ticProvinciaMap, regionsIndexData]);
+  }, [
+    selectedAdm2Norm,
+    selectedMunicipio,
+    isProvinceSelection,
+    selectedProvinceScope,
+    selectedProvinceKey,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    ticMap,
+    ticProvinciaMap,
+  ]);
 
   // ---------------------------------------------------------------------------
   // Condición de Vida (municipio)
@@ -616,10 +727,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
     if (isProvinceSelection && selectedProvinceScope) {
       return condicionVidaProvinciaData.find(c => sameProvinceName(c.provincia, selectedProvinceScope)) || null;
     }
-    if (isRegionSelection && selectedRegionScope) {
-      const isNacional = selectedRegionScope === "nacional";
-      const provinces = isNacional ? provincias : (regionsIndexData.find((r) => r.id === selectedRegionScope)?.provincias || []);
-      const allRows = provinces.map(p => condicionVidaProvinciaData.find(c => sameProvinceName(c.provincia, p))).filter(Boolean);
+    if (isRegionSelection && selectedRegionScope.length) {
+      const allRows = selectedRegionProvinces.map(p => condicionVidaProvinciaData.find(c => sameProvinceName(c.provincia, p))).filter(Boolean);
 
       if (!allRows.length) return null;
 
@@ -646,7 +755,16 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       };
     }
     return null;
-  }, [condicionVidaData, condicionVidaProvinciaData, selectedAdm2Norm, isProvinceSelection, selectedProvinceScope, isRegionSelection, selectedRegionScope, regionsIndexData]);
+  }, [
+    condicionVidaData,
+    condicionVidaProvinciaData,
+    selectedAdm2Norm,
+    isProvinceSelection,
+    selectedProvinceScope,
+    isRegionSelection,
+    selectedRegionScope,
+    selectedRegionProvinces,
+  ]);
 
   const condicionVida = useMemo(() => {
     return buildCondicionVidaParsed(condicionVidaRaw);
@@ -668,27 +786,27 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
   }, [regionsIndexData]);
 
   const provinciaOptions = useMemo(() => {
-    let list = [];
-    if (regionId) {
-      const reg = regionsIndexData.find((r) => r.id === regionId);
-      list = reg?.provincias || [];
-    } else {
-      list = provincias;
-    }
+    const list = selectedRegionScope.length
+      ? selectedRegionProvinces
+      : provincias;
 
     const opts = list.map((p) => ({ value: p, label: p }));
 
-    // Añadir opción "Región Completa" a nivel de Provincia si se seleccionó una región
-    if (regionId) {
-      const reg = regionsIndexData.find((r) => r.id === regionId);
+    // Añadir una opción para consultar el conjunto completo de regiones.
+    if (selectedRegionScope.length) {
       opts.unshift({
         value: `__all__`,
-        label: `${reg?.name || regionId} (región completa)`,
+        label: `${selectedRegionTitle} (selección completa)`,
       });
     }
 
     return opts;
-  }, [provincias, regionsIndexData, regionId]);
+  }, [
+    provincias,
+    selectedRegionScope,
+    selectedRegionProvinces,
+    selectedRegionTitle,
+  ]);
 
   const municipioOptions = useMemo(() => {
     if (!provinceName) return [];
@@ -754,8 +872,8 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
       if (isProvinceSelection && selectedProvinceScope) {
         return (saludEstablecimientosProvinciaMap.get(selectedProvinceKey) || [])[0] || null;
       }
-      if (isRegionSelection && selectedRegionScope) {
-        if (selectedRegionScope === "nacional") {
+      if (isRegionSelection && selectedRegionScope.length) {
+        if (isNationalRegionSelection) {
           const allProvsHealth = Array.from(saludEstablecimientosProvinciaMap.values()).map(v => v[0]).filter(Boolean);
           if (!allProvsHealth.length) return null;
           const allCentros = allProvsHealth.flatMap(h => h.centros || []);
@@ -765,15 +883,13 @@ export default function useMunicipioData(regionId, provinceName, adm2Code) {
             centros: allCentros
           };
         }
-        const reg = regionsIndexData.find(r => r.id === selectedRegionScope);
-        const provinces = reg?.provincias || [];
-        const allProvsHealth = provinces.map(p => (saludEstablecimientosProvinciaMap.get(normalizeName(p)) || [])[0]).filter(Boolean);
+        const allProvsHealth = selectedRegionProvinces.map(p => (saludEstablecimientosProvinciaMap.get(normalizeName(p)) || [])[0]).filter(Boolean);
         if (!allProvsHealth.length) return null;
 
         // Combinar todos los centros de salud
         const allCentros = allProvsHealth.flatMap(h => h.centros || []);
         return {
-          provincia: `Región ${reg?.name}`,
+          provincia: selectedRegionTitle,
           total: allCentros.length,
           centros: allCentros
         };
